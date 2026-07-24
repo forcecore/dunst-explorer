@@ -70,7 +70,7 @@ Single `notifications` table with soft-delete (`deleted` column). Auto-cleanup o
 
 ### TUI Navigation
 
-vim-style: `h/l` for pane focus, `j/k` for list navigation, `Enter` to drill in, `d` to delete, `c` to clear group, `/` to search, `n` for next match, `1-0` to jump to category by index.
+vim-style: `h/l` for pane focus, `j/k` for list navigation, `Enter` to drill in, `d` to delete, `c` to clear group, `/` to search, `n` for next match, `1-8` to jump to category by index, `9` to jump to the last category (browser-tab style).
 
 ## Dependencies
 

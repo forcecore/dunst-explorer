@@ -536,8 +536,8 @@ class DunstExplorer(App):
         Binding("k", "cursor_up", "↑", show=False),
         Binding("slash", "start_search", "Search", show=True),
         Binding("n", "search_next", "Next Search", show=True),
-        # Number keys to select categories by index
-        Binding("1", "select_category_0", "[0-9] Select Grp N", show=True),
+        # Number keys to select categories by index (9 = last category, browser-tab style)
+        Binding("1", "select_category_0", "[1-9] Select Grp N", show=True),
         Binding("2", "select_category_1", "", show=False),
         Binding("3", "select_category_2", "", show=False),
         Binding("4", "select_category_3", "", show=False),
@@ -545,8 +545,7 @@ class DunstExplorer(App):
         Binding("6", "select_category_5", "", show=False),
         Binding("7", "select_category_6", "", show=False),
         Binding("8", "select_category_7", "", show=False),
-        Binding("9", "select_category_8", "", show=False),
-        Binding("0", "select_category_9", "", show=False),
+        Binding("9", "select_last_category", "", show=False),
     ]
 
     current_group: reactive[str | None] = reactive(None)
@@ -819,13 +818,9 @@ class DunstExplorer(App):
         """Select category at index 7 (key: 8)."""
         self._select_category_by_index(7)
 
-    def action_select_category_8(self) -> None:
-        """Select category at index 8 (key: 9)."""
-        self._select_category_by_index(8)
-
-    def action_select_category_9(self) -> None:
-        """Select category at index 9 (key: 0)."""
-        self._select_category_by_index(9)
+    def action_select_last_category(self) -> None:
+        """Select the last category (key: 9), like Ctrl+9 in web browsers."""
+        self._select_category_by_index(len(self.category_list.children) - 1)
 
 
 if __name__ == "__main__":
