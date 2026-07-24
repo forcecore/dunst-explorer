@@ -1,0 +1,126 @@
+#!/usr/bin/env python3
+"""
+notification_service.py - Service layer for notification operations.
+"""
+
+try:
+    from textual import log
+except ImportError:
+    from logzero import logger as log
+
+from dunst_common import Notification, fetch_dunst_history
+from notification_db import NotificationDB
+from rule_loader import CustomRuleFn
+
+
+class NotificationService:
+    def __init__(self, db: NotificationDB, custom_rule_fn: CustomRuleFn) -> None:
+        self.db = db
+        self.custom_rule_fn = custom_rule_fn
+        self.notis_by_id: dict[int, Notification] = {}
+        self.notis_by_group: dict[str, list[Notification]] = {}
+        self.refresh_groups()
+
+    def _apply_rule(self, notif: Notification) -> Notification | None:
+        """Apply custom rule and set default group. Returns None if discarded."""
+        try:
+            result = self.custom_rule_fn(notif)
+        except Exception as e:
+            log.error(f"Error applying custom rule to notification {notif.id}: {e}")
+            return self._make_error_notif(notif)
+
+        if result is None:
+            return None
+        if not isinstance(result, Notification):
+            log.error(f"Custom rule returned invalid type for notification {notif.id}")
+            return self._make_error_notif(notif)
+
+        if not result.group_name:
+            result.group_name = result.appname or "[Unknown]"
+        return result
+
+    def _make_error_notif(self, notif: Notification) -> Notification:
+        """Return a notification marked as having a rule error."""
+        notif.group_name = "[RULE ERROR]"
+        return notif
+
+    def refresh_groups(self) -> dict[str, int]:
+        """Reload from DB, rebuild caches, return group counts."""
+        self.notis_by_id.clear()
+        self.notis_by_group.clear()
+
+        for notif in self.db.get_all_notifications():
+            result = self._apply_rule(notif)
+            if result is None:
+                continue
+            self.notis_by_id[result.id] = result
+            self.notis_by_group.setdefault(result.group_name, []).append(result)
+
+        return {group: len(notifs) for group, notifs in self.notis_by_group.items()}
+
+    def fetch_and_store(self) -> tuple[int, int]:
+        """Fetch from dunst, apply rules, store new ones. Returns (new, discarded)."""
+        new_count = 0
+        discard_count = 0
+
+        for notif in fetch_dunst_history():
+            if notif.id in self.notis_by_id:
+                continue
+
+            result = self._apply_rule(notif)
+            if result is None:
+                discard_count += 1
+                continue
+
+            if not self.db.insert(result):
+                continue
+
+            self.notis_by_id[result.id] = result
+            self.notis_by_group.setdefault(result.group_name, []).append(result)
+            new_count += 1
+
+        if new_count > 0:
+            log.debug(f"Added {new_count} new notifications ({discard_count} discarded)")
+
+        return new_count, discard_count
+
+    def get_notifications_in_group(self, group_name: str) -> list[Notification]:
+        return self.notis_by_group.get(group_name, [])
+
+    def delete_notification(self, notif_id: int) -> None:
+        self.db.mark_deleted(notif_id)
+        notif = self.notis_by_id.pop(notif_id, None)
+        if notif and notif.group_name in self.notis_by_group:
+            notis = self.notis_by_group[notif.group_name]
+            notis.remove(notif)
+            if not self.notis_by_group[notif.group_name]:
+                del self.notis_by_group[notif.group_name]
+        log.info(f"Deleted notification {notif_id}")
+
+    def delete_notifications(self, notif_ids: list[int]) -> None:
+        """Batch delete multiple notifications by ID."""
+        self.db.mark_deleted_bulk(notif_ids)
+        for nid in notif_ids:
+            notif = self.notis_by_id.pop(nid, None)
+            if notif and notif.group_name in self.notis_by_group:
+                notis = self.notis_by_group[notif.group_name]
+                if notif in notis:
+                    notis.remove(notif)
+                if not notis:
+                    del self.notis_by_group[notif.group_name]
+        log.info(f"Deleted {len(notif_ids)} notifications")
+
+    def clear_group(self, group_name: str) -> int:
+        notifs = self.notis_by_group.pop(group_name, [])
+        for n in notifs:
+            self.notis_by_id.pop(n.id, None)
+        count = self.db.mark_deleted_bulk([n.id for n in notifs])
+        log.info(f"Cleared {count} notifications in group '{group_name}'")
+        return count
+
+    def clear_all(self) -> int:
+        count = self.db.mark_all_deleted()
+        self.notis_by_id.clear()
+        self.notis_by_group.clear()
+        log.info(f"Cleared {count} notifications")
+        return count
