@@ -154,6 +154,10 @@ CREATE INDEX idx_created ON notifications(created_at);
 
 **Cleanup:** On startup, deletes rows where `created_at < datetime('now', '-3 days')`
 
+**Unread limit:** Each category retains its 1,000 newest unread notifications. Older
+notifications are soft-deleted, so they remain recorded in SQLite and cannot reappear
+when `dunstctl history` returns them.
+
 **NotificationDB methods:**
 - `insert(notif)` - Insert if ID not exists, returns True if inserted
 - `mark_deleted(notif_id)` - Soft delete single notification

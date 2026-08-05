@@ -12,6 +12,8 @@ from dunst_common import Notification, fetch_dunst_history
 from notification_db import NotificationDB
 from rule_loader import CustomRuleFn
 
+MAX_UNREAD_PER_GROUP = 1000
+
 
 class NotificationService:
     def __init__(self, db: NotificationDB, custom_rule_fn: CustomRuleFn) -> None:
@@ -56,6 +58,7 @@ class NotificationService:
             self.notis_by_id[result.id] = result
             self.notis_by_group.setdefault(result.group_name, []).append(result)
 
+        self._delete_old_notifications()
         return {group: len(notifs) for group, notifs in self.notis_by_group.items()}
 
     def fetch_and_store(self) -> tuple[int, int]:
@@ -79,6 +82,7 @@ class NotificationService:
             self.notis_by_group.setdefault(result.group_name, []).append(result)
             new_count += 1
 
+        self._delete_old_notifications()
         if new_count > 0:
             log.debug(f"Added {new_count} new notifications ({discard_count} discarded)")
 
@@ -86,6 +90,20 @@ class NotificationService:
 
     def get_notifications_in_group(self, group_name: str) -> list[Notification]:
         return self.notis_by_group.get(group_name, [])
+
+    def _delete_old_notifications(self) -> None:
+        """Soft-delete all but the newest unread notifications in each group."""
+        old_ids: list[int] = []
+        for notifications in self.notis_by_group.values():
+            notifications.sort(key=lambda notification: notification.timestamp, reverse=True)
+            old_ids.extend(notification.id for notification in notifications[MAX_UNREAD_PER_GROUP:])
+
+        if old_ids:
+            self.delete_notifications(old_ids)
+            log.info(
+                f"Auto-deleted {len(old_ids)} old notifications; "
+                f"kept {MAX_UNREAD_PER_GROUP} unread per group"
+            )
 
     def delete_notification(self, notif_id: int) -> None:
         self.db.mark_deleted(notif_id)
