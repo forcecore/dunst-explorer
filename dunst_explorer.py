@@ -15,7 +15,6 @@ from textual.binding import Binding
 from textual.containers import Horizontal, Vertical
 from textual.message import Message
 from textual.reactive import reactive
-from textual.widget import Widget
 from textual.widgets import Footer, Input, ListItem, ListView, Static
 
 from dunst_common import Notification
@@ -79,6 +78,8 @@ def get_notification_display_summary(notif: Notification, max_length: int) -> st
 
 class CategoryList(ListView):
     """Left pane: list of notification groups."""
+
+    can_focus = False
 
     class CategorySelected(Message):
         """Sent when a category is selected (Enter key)."""
@@ -528,12 +529,12 @@ class DunstExplorer(App):
         Binding("d", "delete", "Delete"),
         Binding("delete", "delete", "Delete", show=False),
         Binding("c", "clear_all", "Clear All"),
-        Binding("h", "focus_left", "←", show=False),
-        Binding("l", "focus_right", "→", show=False),
-        Binding("left", "focus_left", "←", show=False),
-        Binding("right", "focus_right", "→", show=False),
         Binding("j", "cursor_down", "↓", show=False),
         Binding("k", "cursor_up", "↑", show=False),
+        Binding("up", "notification_cursor_up", "Notification ↑", show=False, priority=True),
+        Binding("down", "notification_cursor_down", "Notification ↓", show=False, priority=True),
+        Binding("alt+up", "category_cursor_up", "Category ↑", show=False, priority=True),
+        Binding("alt+down", "category_cursor_down", "Category ↓", show=False, priority=True),
         Binding("slash", "start_search", "Search", show=True),
         Binding("n", "search_next", "Next Search", show=True),
         # Number keys to select categories by index (9 = last category, browser-tab style)
@@ -558,8 +559,6 @@ class DunstExplorer(App):
         self.notification_list: NotificationList
         self.detail_panel: DetailPanel
         self.search_input: SearchInput
-        self._panes: list[Widget] = []
-        self._current_pane_idx = 0
         self._last_user_input_time = time.monotonic()
         self._search_active = False
 
@@ -579,8 +578,7 @@ class DunstExplorer(App):
 
     def on_mount(self) -> None:
         """Start polling when app mounts."""
-        self._panes = [self.category_list, self.notification_list]
-        self.category_list.focus()
+        self.notification_list.focus()
         self.notification_list.show_empty_prompt()
         self.detail_panel.show_notification(None)
         self._poll_task = asyncio.create_task(self._poll_loop())
@@ -633,7 +631,6 @@ class DunstExplorer(App):
 
         if focus:
             self.notification_list.focus()
-            self._current_pane_idx = 1
             self._update_for_current_selection()
         else:
             first_notif = notifications[0] if notifications else None
@@ -655,31 +652,10 @@ class DunstExplorer(App):
         """Handle notification selection."""
         self.detail_panel.show_notification(event.notification)
 
-    def action_focus_left(self) -> None:
-        """Move focus to the left pane."""
-        if self._current_pane_idx <= 0:
-            return
-        self._current_pane_idx -= 1
-        self._panes[self._current_pane_idx].focus()
-        self._update_for_current_selection()
-
-    def action_focus_right(self) -> None:
-        """Move focus to the right pane."""
-        if self._current_pane_idx == 0 and not self.current_group:
-            return
-        if self._current_pane_idx >= len(self._panes) - 1:
-            return
-        self._current_pane_idx += 1
-        self._panes[self._current_pane_idx].focus()
-        self._update_for_current_selection()
-
     def _update_for_current_selection(self) -> None:
-        """Update panes based on current selection."""
-        if self._current_pane_idx == 0:
-            self._update_detail_from_category()
-        elif self._current_pane_idx == 1:
-            notif = self.notification_list.get_selected_notification()
-            self.detail_panel.show_notification(notif)
+        """Update details for the selected notification."""
+        notif = self.notification_list.get_selected_notification()
+        self.detail_panel.show_notification(notif)
 
     def _update_detail_from_category(self) -> None:
         """Load notifications for highlighted category and show first in detail."""
@@ -703,10 +679,28 @@ class DunstExplorer(App):
         focused.action_cursor_up()
         self._update_for_current_selection()
 
+    def action_notification_cursor_down(self) -> None:
+        """Move the notification-list cursor down, regardless of focus."""
+        self.notification_list.action_cursor_down()
+        self.detail_panel.show_notification(self.notification_list.get_selected_notification())
+
+    def action_notification_cursor_up(self) -> None:
+        """Move the notification-list cursor up, regardless of focus."""
+        self.notification_list.action_cursor_up()
+        self.detail_panel.show_notification(self.notification_list.get_selected_notification())
+
+    def action_category_cursor_down(self) -> None:
+        """Move the category-list cursor down, regardless of focus."""
+        self.category_list.action_cursor_down()
+        self._update_detail_from_category()
+
+    def action_category_cursor_up(self) -> None:
+        """Move the category-list cursor up, regardless of focus."""
+        self.category_list.action_cursor_up()
+        self._update_detail_from_category()
+
     def action_delete(self) -> None:
         """Delete the selected notification(s)."""
-        if self._current_pane_idx != 1:
-            return
         selected = self.notification_list.get_selected_notifications()
         if not selected:
             return
@@ -735,12 +729,7 @@ class DunstExplorer(App):
         self._update_for_current_selection()
 
     def action_start_search(self) -> None:
-        """Start search mode (focuses midpane if on left pane)."""
-        if self._current_pane_idx == 0:
-            if not self.current_group:
-                return
-            self._current_pane_idx = 1
-            self.notification_list.focus()
+        """Start search mode for the notification list."""
         self._search_active = True
         self.search_input.add_class("visible")
         self.search_input.value = ""
@@ -748,8 +737,6 @@ class DunstExplorer(App):
 
     def action_search_next(self) -> None:
         """Find the next search match."""
-        if self._current_pane_idx != 1:
-            return
         if not self.notification_list._search_query:
             return
         if self.notification_list.search_next():
