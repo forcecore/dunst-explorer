@@ -67,7 +67,9 @@ class NotificationService:
         discard_count = 0
 
         for notif in fetch_dunst_history():
-            if notif.id in self.notis_by_id:
+            # Identity must come from the database, not from dunst's id: that
+            # counter restarts at 1 on every dunst restart.
+            if self.db.exists(notif):
                 continue
 
             result = self._apply_rule(notif)
@@ -75,10 +77,12 @@ class NotificationService:
                 discard_count += 1
                 continue
 
-            if not self.db.insert(result):
+            row_id = self.db.insert(result)
+            if row_id is None:
                 continue
 
-            self.notis_by_id[result.id] = result
+            result.id = row_id
+            self.notis_by_id[row_id] = result
             self.notis_by_group.setdefault(result.group_name, []).append(result)
             new_count += 1
 

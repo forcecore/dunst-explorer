@@ -35,7 +35,13 @@ URGENCY_MAP = {
 
 @dataclass
 class Notification:
-    """A dunst notification."""
+    """A dunst notification.
+
+    `id` is the database row id and is stable for the lifetime of the row.
+    `dunst_id` is dunst's own counter, which restarts from 1 every time the
+    dunst daemon restarts, so it is NOT unique over time and must never be used
+    alone to identify a notification. Use `dedup_key` for identity instead.
+    """
 
     id: int
     appname: str
@@ -43,17 +49,28 @@ class Notification:
     body: str
     timestamp: datetime
     urgency: int  # 0=LOW, 1=NORMAL, 2=CRITICAL
+    dunst_id: int = 0
     timestamp_mono: int = 0
     category: str = ""
     group_name: str = ""
     use_merged_summary: bool = False
+
+    @property
+    def dedup_key(self) -> tuple[int, int]:
+        """Identity of a notification as emitted by dunst.
+
+        timestamp_mono is microseconds since boot, so it is distinct per
+        notification and survives a dunst restart (unlike dunst_id).
+        """
+        return (self.dunst_id, self.timestamp_mono)
 
     @classmethod
     def from_dunst_dict(cls, raw: dict, group_name: str = "") -> "Notification":
         """Parse a notification from dunst JSON format."""
         timestamp_mono = glom(raw, "timestamp.data")
         return cls(
-            id=glom(raw, "id.data"),
+            id=0,  # assigned by the database on insert
+            dunst_id=glom(raw, "id.data"),
             appname=glom(raw, "appname.data"),
             summary=glom(raw, "summary.data"),
             body=glom(raw, "body.data"),
@@ -69,13 +86,14 @@ class Notification:
         """Create from database row. group_name and use_merged_summary are set by custom rules."""
         return cls(
             id=row[0],
-            appname=row[1],
-            summary=row[2],
-            body=row[3],
-            timestamp_mono=row[4],
-            timestamp=datetime.fromisoformat(row[5]),
-            urgency=row[6],
-            category=row[7],
+            dunst_id=row[1],
+            appname=row[2],
+            summary=row[3],
+            body=row[4],
+            timestamp_mono=row[5],
+            timestamp=datetime.fromisoformat(row[6]),
+            urgency=row[7],
+            category=row[8],
             group_name="",  # Will be set by custom rules
             use_merged_summary=False,  # Will be set by custom rules
         )

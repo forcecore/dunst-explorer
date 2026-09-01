@@ -23,7 +23,7 @@ URGENCY_SYMBOLS = {
 
 class NotificationLogger:
     def __init__(self):
-        self.seen_ids: set[int] = set()
+        self.seen_ids: set[tuple[int, int]] = set()
 
     def run(self) -> None:
         """Main polling loop."""
@@ -33,7 +33,7 @@ class NotificationLogger:
         # Mark existing notifications as seen on startup
         notifications = fetch_dunst_history()
         for notif in notifications:
-            self.seen_ids.add(notif.id)
+            self.seen_ids.add(notif.dedup_key)
         logger.info(f"Marked {len(self.seen_ids)} existing notifications as seen")
 
         while True:
@@ -45,15 +45,15 @@ class NotificationLogger:
         notifications = fetch_dunst_history()
 
         for notif in notifications:
-            if notif.id in self.seen_ids:
+            if notif.dedup_key in self.seen_ids:
                 continue
 
-            self.seen_ids.add(notif.id)
+            self.seen_ids.add(notif.dedup_key)
             self._log_notification(notif)
 
         # Prune old IDs to prevent memory bloat
         if len(self.seen_ids) > MAX_SEEN_IDS:
-            current_ids = {n.id for n in notifications}
+            current_ids = {n.dedup_key for n in notifications}
             self.seen_ids = current_ids
 
     def _log_notification(self, notif: Notification) -> None:

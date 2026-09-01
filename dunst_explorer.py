@@ -528,6 +528,7 @@ class DunstExplorer(App):
         Binding("r", "refresh", "Refresh"),
         Binding("d", "delete", "Delete"),
         Binding("delete", "delete", "Delete", show=False),
+        Binding("backspace", "delete", "Delete", show=False),
         Binding("c", "clear_all", "Clear All"),
         Binding("j", "cursor_down", "↓", show=False),
         Binding("k", "cursor_up", "↑", show=False),
