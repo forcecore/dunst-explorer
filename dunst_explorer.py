@@ -7,6 +7,7 @@ A 3-pane interface for browsing notifications grouped by custom rules or app nam
 
 import asyncio
 import time
+from logging.handlers import TimedRotatingFileHandler
 from pathlib import Path
 
 import logzero
@@ -26,6 +27,7 @@ from notification_service import NotificationService
 from rule_loader import load_custom_rule
 
 LOG_PATH = Path(__file__).resolve().parent / "logs" / "dunst_explorer.log"
+LOG_RETENTION_DAYS = 3
 
 # =============================================================================
 # Configuration
@@ -817,9 +819,12 @@ class DunstExplorer(App):
 
 
 def setup_logging() -> None:
-    """Send logs to LOG_PATH only; stderr would corrupt the TUI."""
+    """Send logs to LOG_PATH only (stderr would corrupt the TUI); rotate daily."""
     LOG_PATH.parent.mkdir(parents=True, exist_ok=True)
-    logzero.logfile(str(LOG_PATH), disableStderrLogger=True)
+    logzero.logfile(None, disableStderrLogger=True)
+    handler = TimedRotatingFileHandler(LOG_PATH, when="midnight", backupCount=LOG_RETENTION_DAYS)
+    handler.setFormatter(logzero.LogFormatter(color=False))
+    logger.addHandler(handler)
     logger.info(f"dunst_explorer started, logging to {LOG_PATH.resolve()}")
 
 
