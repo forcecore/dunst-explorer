@@ -3,10 +3,7 @@
 notification_service.py - Service layer for notification operations.
 """
 
-try:
-    from textual import log
-except ImportError:
-    from logzero import logger as log
+from logzero import logger as log
 
 from dunst_common import Notification, fetch_dunst_history
 from notification_db import NotificationDB

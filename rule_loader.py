@@ -11,10 +11,7 @@ from collections.abc import Callable
 from importlib import import_module, reload
 from pathlib import Path
 
-try:
-    from textual import log
-except ImportError:
-    from logzero import logger as log
+from logzero import logger as log
 
 from dunst_common import Notification
 
