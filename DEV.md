@@ -29,6 +29,7 @@ def get_boot_time() -> datetime:
     uptime_seconds = float(Path("/proc/uptime").read_text().split()[0])
     return datetime.now() - timedelta(seconds=uptime_seconds)
 
+
 def monotonic_to_wallclock(timestamp_us: int) -> datetime:
     return get_boot_time() + timedelta(microseconds=timestamp_us)
 ```

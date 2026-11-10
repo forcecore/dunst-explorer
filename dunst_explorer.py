@@ -7,7 +7,10 @@ A 3-pane interface for browsing notifications grouped by custom rules or app nam
 
 import asyncio
 import time
+from pathlib import Path
 
+import logzero
+from logzero import logger
 from rich.markup import escape as rich_escape
 from rich.text import Text
 from textual.app import App, ComposeResult
@@ -21,6 +24,8 @@ from dunst_common import Notification
 from notification_db import NotificationDB
 from notification_service import NotificationService
 from rule_loader import load_custom_rule
+
+LOG_PATH = Path(__file__).resolve().parent / "logs" / "dunst_explorer.log"
 
 # =============================================================================
 # Configuration
@@ -811,5 +816,13 @@ class DunstExplorer(App):
         self._select_category_by_index(len(self.category_list.children) - 1)
 
 
+def setup_logging() -> None:
+    """Send logs to LOG_PATH only; stderr would corrupt the TUI."""
+    LOG_PATH.parent.mkdir(parents=True, exist_ok=True)
+    logzero.logfile(str(LOG_PATH), disableStderrLogger=True)
+    logger.info(f"dunst_explorer started, logging to {LOG_PATH.resolve()}")
+
+
 if __name__ == "__main__":
+    setup_logging()
     DunstExplorer().run()
