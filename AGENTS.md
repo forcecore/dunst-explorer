@@ -1,19 +1,13 @@
-# CLAUDE.md
-
-This file provides guidance to Claude Code (claude.ai/code) when working with code in this repository.
+# Dunst Explorer
 
 ## What This Is
 
-dunst-tap is a Linux desktop notification monitor for [dunst](https://dunst-project.org/). It has two entry points:
-
-1. **`dunst_logger.py`** - Simple polling logger that outputs new notifications via logzero (runs in terminal/byobu)
-2. **`dunst_explorer.py`** - Textual TUI with 3-pane layout (categories | notifications | details) for browsing/managing notifications
+Dunst Explorer is a three-pane terminal inbox for Linux desktop notifications from [dunst](https://dunst-project.org/). The main entry point, `dunst_explorer.py`, uses Textual to show groups, notifications, and message details. `dunst_logger.py` is a standalone polling logger that writes new notifications via logzero.
 
 ## Running
 
 ```bash
-python dunst_logger.py     # Logger mode
-python dunst_explorer.py   # TUI explorer mode
+python dunst_explorer.py
 ```
 
 Debugging the TUI (requires `textual-dev`):
@@ -52,7 +46,9 @@ dunst_common.py          Notification dataclass, fetch_dunst_history(), timestam
 
 ### Key Data Flow (TUI)
 
-`dunstctl history` (JSON) → `fetch_dunst_history()` → `NotificationService.fetch_and_store()` applies `custom_rule()` → `NotificationDB.insert()` → in-memory caches → UI refresh
+`dunstctl history` (JSON) → `fetch_dunst_history()` → `NotificationService.fetch_and_store()` skips stored notifications, applies `custom_rule()`, and inserts accepted notifications.
+
+On refresh, `NotificationService.refresh_groups()` reapplies rules to active database rows and rebuilds the caches used by the UI. The explorer checks every 60 seconds and refreshes automatically if there has been no keyboard input for at least 10 seconds.
 
 ### Custom Rules System
 
@@ -62,15 +58,15 @@ Users define `custom_rule(notif) → Notification | None` in `rules.py`. The fun
 - Set `notif.group_name` to override grouping
 - Set `notif.use_merged_summary = True` to merge summary+body in the notification list
 
-`rules.example.py` is the template; `rules.py` contains the actual user rules. Pressing `r` in the TUI hot-reloads rules from disk.
+`rules.example.py` is the template for the user's `rules.py`. Pressing `r` in the TUI reloads rules from disk and refreshes history.
 
 ### DB Schema
 
-Single `notifications` table with soft-delete (`deleted` column). Auto-cleanup of rows older than 3 days. No `group_name` column in DB — grouping is computed at runtime by applying rules to DB rows.
+The `notifications` table uses a SQLite row ID and deduplicates on `(dunst_id, timestamp_mono)` because dunst can reuse IDs after a daemon restart. Soft-deleted rows stay in the database to prevent reimport. Cleanup purges rows three days after import, and the service keeps at most 1,000 active notifications per group. Group membership is computed from stored rows at runtime.
 
 ### TUI Navigation
 
-vim-style: `h/l` for pane focus, `j/k` for list navigation, `Enter` to drill in, `d` to delete, `c` to clear group, `/` to search, `n` for next match, `1-8` to jump to category by index, `9` to jump to the last category (browser-tab style).
+Use `Alt+↑` and `Alt+↓` to switch groups, `1`–`8` to jump to the corresponding group, and `9` to jump to the last group. Use `↑` and `↓` or `k` and `j` to browse alerts. See the [keyboard shortcut table](README.md#keyboard-shortcuts) for search, selection, and deletion controls.
 
 ## Dependencies
 
