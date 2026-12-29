@@ -146,6 +146,33 @@ def test_delete_in_all_updates_group_counts(db):
     drive(scenario)
 
 
+@pytest.mark.parametrize("group_key", ["0", "9"])
+def test_cursor_stays_in_place_after_delete(db, group_key):
+    for i in range(10, 16):
+        db.insert(
+            Notification(
+                id=0,
+                appname="zeta",
+                summary="",
+                body=f"z{i}",
+                timestamp=START + timedelta(minutes=i),
+                urgency=1,
+                dunst_id=i,
+                timestamp_mono=i,
+            )
+        )
+
+    async def scenario(app, press):
+        await press(group_key, "down", "down")
+        await press("d")
+        assert app.notification_list.get_selected_notification().body == "z12"
+        await press("d")
+        assert bodies(app)[:4] == ["z15", "z14", "z11", "z10"]
+        assert app.notification_list.get_selected_notification().body == "z11"
+
+    drive(scenario)
+
+
 def test_selected_group_survives_refresh(db):
     async def scenario(app, press):
         await press("9")
@@ -219,7 +246,9 @@ def test_f4_creates_edits_and_reloads(db, tmp_path, monkeypatch):
     drive(scenario)
 
 
-@pytest.mark.parametrize("broken", ["def (", "import no_such_module_x", "x = 1  # no custom_rule"])
+@pytest.mark.parametrize(
+    "broken", ["def (", "import no_such_module_x", "x = 1  # no custom_rule", "raise SystemExit"]
+)
 def test_broken_rules_keep_previous(db, tmp_path, monkeypatch, broken):
     rules = tmp_path / "cwd" / "rules.py"
     rules.write_text(GROUP_BY_BODY)

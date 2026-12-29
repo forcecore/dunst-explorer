@@ -272,11 +272,15 @@ class NotificationList(ListView):
 
         self.extend(items)  # One mount for all rows; appending singly is slow for long lists
         self.index = new_index
-        self.call_after_refresh(self._restore_highlight, new_index)
+        self.call_after_refresh(self._restore_highlight)
 
-    def _restore_highlight(self, idx: int) -> None:
-        """Restore highlight after refresh by forcing watcher to trigger."""
-        if not (0 <= idx < len(self.children)):
+    def _restore_highlight(self) -> None:
+        """Restore highlight after refresh by forcing watcher to trigger.
+
+        Uses the index at call time: the cursor may have moved since the update.
+        """
+        idx = self.index
+        if idx is None:
             return
         self.index = None
         self.index = idx
@@ -661,7 +665,7 @@ class DunstExplorer(App):
         """Reload custom rules from disk, keeping the current ones if the file is broken."""
         try:
             self.service.custom_rule_fn = load_custom_rule()
-        except Exception as e:
+        except (Exception, SystemExit) as e:
             logger.exception(f"Failed to load {get_rules_path()}, keeping previous rules")
             self.notify(
                 f"{type(e).__name__}: {e}",
