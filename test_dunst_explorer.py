@@ -185,6 +185,48 @@ def test_selected_group_survives_refresh(db):
     drive(scenario)
 
 
+def add_alert(db: NotificationDB, app_name: str, n: int) -> None:
+    db.insert(
+        Notification(
+            id=0,
+            appname=app_name,
+            summary="",
+            body=f"added{n}",
+            timestamp=START + timedelta(minutes=n),
+            urgency=1,
+            dunst_id=n,
+            timestamp_mono=n,
+        )
+    )
+
+
+def lit_rows(pane) -> list[int]:
+    return [i for i, item in enumerate(pane.children) if item.highlighted]
+
+
+def test_one_group_lit_when_new_group_appears_above(db):
+    async def scenario(app, press):
+        await press("9", "d")
+        add_alert(db, "aaa", 20)
+        await press("r")
+        assert rows(app)[-1] == "beta (1)"
+        assert app.current_group == "beta"
+        assert lit_rows(app.category_list) == [len(rows(app)) - 1]
+
+    drive(scenario)
+
+
+def test_one_alert_lit_when_new_alert_appears_above(db):
+    async def scenario(app, press):
+        await press("9", "end")
+        add_alert(db, "beta", 20)
+        await press("r")
+        assert bodies(app) == ["added20", "needle4", "needle0"]
+        assert lit_rows(app.notification_list) == [2]
+
+    drive(scenario)
+
+
 def test_clear_label_follows_selection(db):
     async def scenario(app, press):
         def label():

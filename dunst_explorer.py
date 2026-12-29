@@ -19,6 +19,7 @@ from logzero import logger
 from rich.markup import escape as rich_escape
 from rich.text import Text
 from textual.app import App, ComposeResult
+from textual.await_remove import AwaitRemove
 from textual.binding import Binding
 from textual.containers import Horizontal, Vertical
 from textual.message import Message
@@ -88,7 +89,32 @@ def get_notification_display_summary(notif: Notification, max_length: int) -> st
 # =============================================================================
 
 
-class CategoryList(ListView):
+class RebuiltListView(ListView):
+    """ListView whose rows are replaced wholesale.
+
+    Old rows are removed asynchronously, so for a moment they sit in front of the new ones.
+    `index` always refers to the new rows, but ListView highlights by position and may light
+    the wrong row meanwhile, so the highlight is redone once the old rows are gone.
+    """
+
+    def rebuild(self, items: list[ListItem], index: int | None) -> None:
+        """Replace all rows with `items` and move the cursor to `index`."""
+        removal = self.clear()
+        self.extend(items)  # One mount for all rows; appending singly is slow for long lists
+        self.index = index
+        self.call_after_refresh(self._redo_highlight, removal)
+
+    async def _redo_highlight(self, removal: AwaitRemove) -> None:
+        """Light only the row at the current index, which may have moved since the rebuild."""
+        await removal
+        for item in self.query(ListItem):
+            item.highlighted = False
+        idx = self.index
+        self.index = None
+        self.index = idx
+
+
+class CategoryList(RebuiltListView):
     """Left pane: "All notifications" followed by the notification groups."""
 
     can_focus = False
@@ -111,7 +137,7 @@ class CategoryList(ListView):
         super().__init__(**kwargs)
         self.groups: dict[str, int] | None = None  # None until the first update
         self._update_counter = 0
-        self._selected_group: GroupKey | None = None
+        self.row_groups: list[GroupKey] = []
 
     def update_groups(self, groups: dict[str, int]) -> None:
         """Update the category list with new groups."""
@@ -119,62 +145,44 @@ class CategoryList(ListView):
             return
 
         # Preserve selection
-        self._selected_group = self.get_highlighted_group_name()
+        selected_group = self.get_highlighted_group_name()
         self.groups = groups
         self._update_counter += 1
         counter = self._update_counter
 
-        self.clear()
-
         rows: list[tuple[GroupKey, int]] = [(ALL_GROUP, sum(groups.values()))]
         rows.extend(sorted(groups.items()))
+        self.row_groups = [group_name for group_name, _ in rows]
 
-        new_index = 0
+        items: list[ListItem] = []
         for i, (group_name, count) in enumerate(rows):
             label = ALL_GROUP.value if group_name is ALL_GROUP else group_name
-            item = ListItem(Static(Text(f"{label} ({count})")), id=f"cat-{counter}-{i}")
-            item.group_name = group_name  # type: ignore
-            self.append(item)
-            if group_name == self._selected_group:
-                new_index = i
+            items.append(ListItem(Static(Text(f"{label} ({count})")), id=f"cat-{counter}-{i}"))
 
-        self.index = new_index
-        self.call_after_refresh(self._restore_highlight, new_index)
-
-    def _restore_highlight(self, idx: int) -> None:
-        """Restore highlight after refresh by forcing watcher to trigger."""
-        if not (0 <= idx < len(self.children)):
-            return
-        self.index = None
-        self.index = idx
-
-    def _get_group_name_from_item(self, item: ListItem | None) -> GroupKey | None:
-        """Extract group_name from a ListItem, or None if not available."""
-        if item is None or not hasattr(item, "group_name"):
-            return None
-        return item.group_name  # type: ignore
+        found = selected_group in self.row_groups
+        self.rebuild(items, self.row_groups.index(selected_group) if found else 0)
 
     def get_highlighted_group_name(self) -> GroupKey | None:
         """Get the group name of the currently highlighted item."""
-        if self.index is None or not (0 <= self.index < len(self.children)):
+        if self.index is None:
             return None
-        return self._get_group_name_from_item(self.children[self.index])  # type: ignore
+        return self.get_group_name_at_index(self.index)
 
     def get_group_name_at_index(self, idx: int) -> GroupKey | None:
         """Get the group name at the given index, or None if invalid."""
-        if not (0 <= idx < len(self.children)):
+        if not (0 <= idx < len(self.row_groups)):
             return None
-        return self._get_group_name_from_item(self.children[idx])  # type: ignore
+        return self.row_groups[idx]
 
-    def on_list_view_selected(self, event: ListView.Selected) -> None:
+    def on_list_view_selected(self, _event: ListView.Selected) -> None:
         """Handle item selection (Enter key)."""
-        group_name = self._get_group_name_from_item(event.item)
+        group_name = self.get_highlighted_group_name()
         if group_name:
             self.post_message(self.CategorySelected(group_name))
 
-    def on_list_view_highlighted(self, event: ListView.Highlighted) -> None:
+    def on_list_view_highlighted(self, _event: ListView.Highlighted) -> None:
         """Handle highlight change (up/down navigation)."""
-        group_name = self._get_group_name_from_item(event.item)
+        group_name = self.get_highlighted_group_name()
         if group_name:
             self.post_message(self.CategoryHighlighted(group_name))
 
@@ -207,7 +215,7 @@ class SearchInput(Input):
         self.post_message(self.SearchSubmitted(event.value))
 
 
-class NotificationList(ListView):
+class NotificationList(RebuiltListView):
     """Middle pane: list of notifications in selected category."""
 
     class NotificationSelected(Message):
@@ -247,10 +255,8 @@ class NotificationList(ListView):
         counter = self._update_counter
         self._clear_selection()
 
-        self.clear()
-
         if not notifications:
-            self.append(ListItem(Static("[dim]No notifications[/dim]")))
+            self.rebuild([ListItem(Static("[dim]No notifications[/dim]"))], None)
             return
 
         new_index = 0
@@ -265,41 +271,21 @@ class NotificationList(ListView):
                 Static(Text(f"[{time_str}] {summary}")),
                 id=f"notif-{counter}-{notif.id}",
             )
-            item.notification = notif  # type: ignore
             items.append(item)
             if notif.id == self._selected_id:
                 new_index = i
 
-        self.extend(items)  # One mount for all rows; appending singly is slow for long lists
-        self.index = new_index
-        self.call_after_refresh(self._restore_highlight)
+        self.rebuild(items, new_index)
 
-    def _restore_highlight(self) -> None:
-        """Restore highlight after refresh by forcing watcher to trigger.
-
-        Uses the index at call time: the cursor may have moved since the update.
-        """
-        idx = self.index
-        if idx is None:
-            return
-        self.index = None
-        self.index = idx
-
-    def _get_notification_from_item(self, item: ListItem | None) -> Notification | None:
-        """Extract notification from a ListItem, or None if not available."""
-        if item is None or not hasattr(item, "notification"):
-            return None
-        return item.notification  # type: ignore
-
-    def on_list_view_selected(self, event: ListView.Selected) -> None:
+    def on_list_view_selected(self, _event: ListView.Selected) -> None:
         """Handle item selection (Enter key)."""
-        notif = self._get_notification_from_item(event.item)
+        notif = self.get_selected_notification()
         if notif:
             self.post_message(self.NotificationSelected(notif))
 
-    def on_list_view_highlighted(self, event: ListView.Highlighted) -> None:
+    def on_list_view_highlighted(self, _event: ListView.Highlighted) -> None:
         """Handle highlight change (up/down navigation)."""
-        notif = self._get_notification_from_item(event.item)
+        notif = self.get_selected_notification()
         if notif:
             self.post_message(self.NotificationSelected(notif))
 
@@ -870,7 +856,7 @@ class DunstExplorer(App):
 
     def action_select_last_category(self) -> None:
         """Select the last category (key: 9), like Ctrl+9 in web browsers."""
-        self.action_select_category(len(self.category_list.children) - 1)
+        self.action_select_category(len(self.category_list.row_groups) - 1)
 
 
 def setup_logging() -> None:
