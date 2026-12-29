@@ -1,11 +1,16 @@
 # Dunst Explorer
 
-**An inbox for your Linux desktop notifications.** Catch up on alerts you missed with a three-pane terminal app for [dunst](https://dunst-project.org/). Groups are on the left, recent alerts are in the middle, and the full message is on the right. The menu bar at the bottom shows the main shortcuts while you browse.
+**Missed a notification? Find it again.** Dunst Explorer is a searchable terminal inbox for Linux desktops running [dunst](https://dunst-project.org/).
 
-![Dunst Explorer showing notification groups, the alert list, message details, and the shortcut bar](screenshot.png)
+You caught the project name before the pop-up disappeared. Was it a Slack message, a question from Claude Code, or a finished Codex task? Search across apps and read the full notification alongside the results.
 
-- **Catch up on missed alerts.** Browse recent notifications, search their contents, and clear them as you go.
-- **Organize alerts with Python.** Group by app out of the box, or write a `rules.py` that files alerts by sender, matches message text, or drops routine noise. Use regular expressions and any other Python logic you need.
+![Searching for Atlas across all notifications finds a question from Claude Code and a review from Codex](imgs/search.gif)
+
+Press `0` for **All notifications**, type `/atlas`, and press `Enter`. Use `n` to jump to the next match. Search checks both the summary and the message body.
+
+To focus on one app, select its group first. You can also [group alerts across apps and filter out noise with Python](#customize-your-inbox).
+
+[View a static screenshot](screenshot.png)
 
 ## Quick start
 
@@ -42,21 +47,19 @@ The explorer imports what dunst still has in its history, then checks for update
 
 ## Customize your inbox
 
-Press `F4` to edit `custom_rule` in your rules file. If you have no rules file yet, the explorer creates one from [rules.example.py](rules.example.py). For example, combine Slack and Telegram alerts into one group and filter out break reminders.
+By default, each app gets its own group. This rule puts Claude Code and Codex in **Coding agents** and skips reminders from Break Timer. Use the names shown in the **App** field on your desktop.
+
+![Reloading Python rules combines Claude Code and Codex in one group and removes two break reminders from the inbox](imgs/rules.gif)
+
+Press `F4` to edit `custom_rule`. If you have no rules file yet, the explorer creates one from [rules.example.py](rules.example.py).
 
 ```python
-from dunst_common import Notification
-
-
-def custom_rule(notification: Notification) -> Notification | None:
-    if "break time" in notification.summary.casefold():
+def custom_rule(n):
+    if n.appname == "Break Timer":
         return None
-
-    if notification.appname.casefold() in {"slack", "telegram"}:
-        notification.group_name = "Messaging"
-        notification.use_merged_summary = True
-
-    return notification
+    if n.appname in {"Claude Code", "Codex"}:
+        n.group_name = "Coding agents"
+    return n
 ```
 
 Set `group_name` to choose a group, or leave it empty to group by app. Set `use_merged_summary` to show the summary and body together in the list. Return `None` to skip an alert.
