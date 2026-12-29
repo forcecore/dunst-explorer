@@ -254,6 +254,7 @@ class NotificationList(ListView):
             return
 
         new_index = 0
+        items: list[ListItem] = []
         # Calculate available width for summary: pane width - time prefix "[HH:MM] " (8 chars) - padding/border (4 chars)
         pane_width = self.size.width if self.size.width > 0 else 40
         max_summary_len = max(10, pane_width - 8 - 3 - 4)  # 8 for timestamp, 3 for "..."
@@ -265,10 +266,11 @@ class NotificationList(ListView):
                 id=f"notif-{counter}-{notif.id}",
             )
             item.notification = notif  # type: ignore
-            self.append(item)
+            items.append(item)
             if notif.id == self._selected_id:
                 new_index = i
 
+        self.extend(items)  # One mount for all rows; appending singly is slow for long lists
         self.index = new_index
         self.call_after_refresh(self._restore_highlight, new_index)
 
@@ -712,6 +714,8 @@ class DunstExplorer(App):
         self, event: CategoryList.CategoryHighlighted
     ) -> None:
         """Handle category highlight (up/down) - updates content but keeps focus."""
+        if event.group_name == self.current_group:
+            return  # Already loaded by whoever moved the highlight
         self._load_group(event.group_name)
 
     def on_notification_list_notification_selected(
