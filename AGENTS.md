@@ -58,15 +58,15 @@ Users define `custom_rule(notif) → Notification | None` in `rules.py`. The fun
 - Set `notif.group_name` to override grouping
 - Set `notif.use_merged_summary = True` to merge summary+body in the notification list
 
-`rules.example.py` is the template for the user's `rules.py`. Pressing `r` in the TUI reloads rules from disk and refreshes history.
+`rules.example.py` is the template for the user's `rules.py`. Pressing `r` in the TUI reloads rules from disk and refreshes history. `F4` opens the rules file in effect in `$EDITOR` (creating it from the template if missing), then does the same. If a reload fails, the previous rules stay active and the error is shown.
 
 ### DB Schema
 
-The `notifications` table uses a SQLite row ID and deduplicates on `(dunst_id, timestamp_mono)` because dunst can reuse IDs after a daemon restart. Soft-deleted rows stay in the database to prevent reimport. Cleanup purges rows three days after import, and the service keeps at most 1,000 active notifications per group. Group membership is computed from stored rows at runtime.
+The `notifications` table uses a SQLite row ID and deduplicates on `(dunst_id, timestamp_mono)` because dunst can reuse IDs after a daemon restart. Soft-deleted rows stay in the database to prevent reimport. Cleanup purges rows three days after import, and the service keeps at most 1,000 active notifications per group. Group membership is computed from stored rows at runtime. "All notifications" (`ALL_GROUP`) is a view over every group, not an entry in `notis_by_group`, so the per-group cap does not apply to it.
 
 ### TUI Navigation
 
-Use `Alt+↑` and `Alt+↓` to switch groups, `1`–`8` to jump to the corresponding group, and `9` to jump to the last group. Use `↑` and `↓` or `k` and `j` to browse alerts. See the [keyboard shortcut table](README.md#keyboard-shortcuts) for search, selection, and deletion controls.
+Use `Alt+↑` and `Alt+↓` to switch groups, `0` to jump to "All notifications" (always the first row), `1`–`8` to jump to the corresponding group below it, and `9` to jump to the last group. Use `↑` and `↓` or `k` and `j` to browse alerts. See the [keyboard shortcut table](README.md#keyboard-shortcuts) for search, selection, and deletion controls.
 
 ## Dependencies
 

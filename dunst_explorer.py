@@ -6,6 +6,10 @@ A 3-pane interface for browsing notifications grouped by custom rules or app nam
 """
 
 import asyncio
+import os
+import shlex
+import shutil
+import subprocess
 import time
 from logging.handlers import TimedRotatingFileHandler
 from pathlib import Path
@@ -19,12 +23,13 @@ from textual.binding import Binding
 from textual.containers import Horizontal, Vertical
 from textual.message import Message
 from textual.reactive import reactive
+from textual.screen import ModalScreen
 from textual.widgets import Footer, Input, ListItem, ListView, Static
 
 from dunst_common import Notification
 from notification_db import NotificationDB
-from notification_service import NotificationService
-from rule_loader import load_custom_rule
+from notification_service import ALL_GROUP, GroupKey, NotificationService
+from rule_loader import create_rules_file, get_rules_path, load_custom_rule
 
 LOG_PATH = Path(__file__).resolve().parent / "logs" / "dunst_explorer.log"
 LOG_RETENTION_DAYS = 3
@@ -84,34 +89,33 @@ def get_notification_display_summary(notif: Notification, max_length: int) -> st
 
 
 class CategoryList(ListView):
-    """Left pane: list of notification groups."""
+    """Left pane: "All notifications" followed by the notification groups."""
 
     can_focus = False
 
     class CategorySelected(Message):
         """Sent when a category is selected (Enter key)."""
 
-        def __init__(self, group_name: str) -> None:
+        def __init__(self, group_name: GroupKey) -> None:
             self.group_name = group_name
             super().__init__()
 
     class CategoryHighlighted(Message):
         """Sent when a category is highlighted (up/down navigation)."""
 
-        def __init__(self, group_name: str) -> None:
+        def __init__(self, group_name: GroupKey) -> None:
             self.group_name = group_name
             super().__init__()
 
     def __init__(self, **kwargs):
         super().__init__(**kwargs)
-        self.groups: dict[str, int] = {}
+        self.groups: dict[str, int] | None = None  # None until the first update
         self._update_counter = 0
-        self._selected_group: str | None = None
+        self._selected_group: GroupKey | None = None
 
     def update_groups(self, groups: dict[str, int]) -> None:
         """Update the category list with new groups."""
-        # Skip re-render only if groups is non-empty and unchanged
-        if groups and self.groups == groups:
+        if self.groups == groups:
             return
 
         # Preserve selection
@@ -122,13 +126,13 @@ class CategoryList(ListView):
 
         self.clear()
 
-        if not groups:
-            self.append(ListItem(Static("[dim]No notifications yet. Waiting...[/dim]")))
-            return
+        rows: list[tuple[GroupKey, int]] = [(ALL_GROUP, sum(groups.values()))]
+        rows.extend(sorted(groups.items()))
 
         new_index = 0
-        for i, (group_name, count) in enumerate(sorted(groups.items())):
-            item = ListItem(Static(Text(f"{group_name} ({count})")), id=f"cat-{counter}-{i}")
+        for i, (group_name, count) in enumerate(rows):
+            label = ALL_GROUP.value if group_name is ALL_GROUP else group_name
+            item = ListItem(Static(Text(f"{label} ({count})")), id=f"cat-{counter}-{i}")
             item.group_name = group_name  # type: ignore
             self.append(item)
             if group_name == self._selected_group:
@@ -144,19 +148,19 @@ class CategoryList(ListView):
         self.index = None
         self.index = idx
 
-    def _get_group_name_from_item(self, item: ListItem | None) -> str | None:
+    def _get_group_name_from_item(self, item: ListItem | None) -> GroupKey | None:
         """Extract group_name from a ListItem, or None if not available."""
         if item is None or not hasattr(item, "group_name"):
             return None
         return item.group_name  # type: ignore
 
-    def get_highlighted_group_name(self) -> str | None:
+    def get_highlighted_group_name(self) -> GroupKey | None:
         """Get the group name of the currently highlighted item."""
         if self.index is None or not (0 <= self.index < len(self.children)):
             return None
         return self._get_group_name_from_item(self.children[self.index])  # type: ignore
 
-    def get_group_name_at_index(self, idx: int) -> str | None:
+    def get_group_name_at_index(self, idx: int) -> GroupKey | None:
         """Get the group name at the given index, or None if invalid."""
         if not (0 <= idx < len(self.children)):
             return None
@@ -274,12 +278,6 @@ class NotificationList(ListView):
             return
         self.index = None
         self.index = idx
-
-    def show_empty_prompt(self) -> None:
-        """Show prompt to select a category."""
-        self.clear()
-        self.notifications = []
-        self.append(ListItem(Static("[dim]← Select a category[/dim]")))
 
     def _get_notification_from_item(self, item: ListItem | None) -> Notification | None:
         """Extract notification from a ListItem, or None if not available."""
@@ -488,6 +486,37 @@ class DetailPanel(Static):
             self.update(Text(plain))
 
 
+class ConfirmClearAllScreen(ModalScreen[bool]):
+    """Asks before clearing every notification. Dismisses with True if confirmed."""
+
+    CSS = """
+    ConfirmClearAllScreen {
+        align: center middle;
+    }
+    #confirm-clear-all {
+        width: auto;
+        height: auto;
+        padding: 1 2;
+        border: solid $error;
+        background: $surface;
+    }
+    """
+
+    BINDINGS = [
+        Binding("y", "dismiss(True)", "Clear All"),
+        Binding("n", "dismiss(False)", "Cancel"),
+        Binding("escape", "dismiss(False)", "Cancel", show=False),
+    ]
+
+    def __init__(self, count: int) -> None:
+        super().__init__()
+        self.count = count
+
+    def compose(self) -> ComposeResult:
+        text = f"Clear all {self.count} notifications in every group?\n\ny: Clear All    n / Esc: Cancel"
+        yield Static(text, id="confirm-clear-all")
+
+
 # =============================================================================
 # Main Application
 # =============================================================================
@@ -536,7 +565,9 @@ class DunstExplorer(App):
         Binding("d", "delete", "Delete"),
         Binding("delete", "delete", "Delete", show=False),
         Binding("backspace", "delete", "Delete", show=False),
+        # check_action() enables exactly one of these, depending on the selected group
         Binding("c", "clear_all", "Clear All"),
+        Binding("c", "clear_group", "Clear Group"),
         Binding("j", "cursor_down", "↓", show=False),
         Binding("k", "cursor_up", "↑", show=False),
         Binding("up", "notification_cursor_up", "Notification ↑", show=False, priority=True),
@@ -545,19 +576,21 @@ class DunstExplorer(App):
         Binding("alt+down", "category_cursor_down", "Category ↓", show=False, priority=True),
         Binding("slash", "start_search", "Search", show=True),
         Binding("n", "search_next", "Next Search", show=True),
-        # Number keys to select categories by index (9 = last category, browser-tab style)
-        Binding("1", "select_category_0", "[1-9] Select Grp N", show=True),
-        Binding("2", "select_category_1", "", show=False),
-        Binding("3", "select_category_2", "", show=False),
-        Binding("4", "select_category_3", "", show=False),
-        Binding("5", "select_category_4", "", show=False),
-        Binding("6", "select_category_5", "", show=False),
-        Binding("7", "select_category_6", "", show=False),
-        Binding("8", "select_category_7", "", show=False),
+        # Number keys select rows: 0 = All notifications, 9 = last category (browser-tab style)
+        Binding("0", "select_category(0)", "[0-9] Select Grp N", show=True),
+        Binding("1", "select_category(1)", "", show=False),
+        Binding("2", "select_category(2)", "", show=False),
+        Binding("3", "select_category(3)", "", show=False),
+        Binding("4", "select_category(4)", "", show=False),
+        Binding("5", "select_category(5)", "", show=False),
+        Binding("6", "select_category(6)", "", show=False),
+        Binding("7", "select_category(7)", "", show=False),
+        Binding("8", "select_category(8)", "", show=False),
         Binding("9", "select_last_category", "", show=False),
+        Binding("f4", "edit_rules", "Edit Rules"),  # Keep last in the footer
     ]
 
-    current_group: reactive[str | None] = reactive(None)
+    current_group: reactive[GroupKey] = reactive(ALL_GROUP, bindings=True)
 
     def __init__(self):
         super().__init__()
@@ -587,7 +620,6 @@ class DunstExplorer(App):
     def on_mount(self) -> None:
         """Start polling when app mounts."""
         self.notification_list.focus()
-        self.notification_list.show_empty_prompt()
         self.detail_panel.show_notification(None)
         self._poll_task = asyncio.create_task(self._poll_loop())
         asyncio.create_task(self._fetch_and_update())
@@ -615,17 +647,45 @@ class DunstExplorer(App):
         """Refresh UI elements."""
         groups = self.service.refresh_groups()
         self.category_list.update_groups(groups)
-        if self.current_group:
-            notifications = self.service.get_notifications_in_group(self.current_group)
-            self.notification_list.update_notifications(notifications)
+        notifications = self.service.get_notifications_in_group(self.current_group)
+        self.notification_list.update_notifications(notifications)
 
     def action_refresh(self) -> None:
         """Manual refresh triggered by hotkey."""
-        # Reload custom rules from disk
-        self.service.custom_rule_fn = load_custom_rule(force_reload=True)
+        self._reload_rules()
         asyncio.create_task(self._fetch_and_update())
 
-    def _load_group(self, group_name: str, focus: bool = False) -> None:
+    def _reload_rules(self) -> None:
+        """Reload custom rules from disk, keeping the current ones if the file is broken."""
+        try:
+            self.service.custom_rule_fn = load_custom_rule()
+        except Exception as e:
+            logger.exception(f"Failed to load {get_rules_path()}, keeping previous rules")
+            self.notify(
+                f"{type(e).__name__}: {e}",
+                title="Rules not loaded, keeping previous rules",
+                severity="error",
+                timeout=10,
+                markup=False,
+            )
+
+    def action_edit_rules(self) -> None:
+        """Edit the rules file in effect with $EDITOR, then reload it."""
+        editor = shlex.split(os.environ.get("EDITOR", ""))
+        if not editor or shutil.which(editor[0]) is None:
+            self.notify("$EDITOR is not set or not executable", severity="error")
+            return
+
+        path = get_rules_path()
+        if not path.exists():
+            create_rules_file(path)
+
+        logger.info(f"Editing {path}")
+        with self.suspend():
+            subprocess.run([*editor, str(path)], check=False)
+        self.action_refresh()
+
+    def _load_group(self, group_name: GroupKey, focus: bool = False) -> None:
         """Load notifications for a group.
 
         Args:
@@ -726,12 +786,31 @@ class DunstExplorer(App):
         self.notification_list.select_by_index(deleted_index)
         self._update_for_current_selection()
 
+    def check_action(self, action: str, parameters: tuple[object, ...]) -> bool | None:
+        """Enable only the clear action that matches the selected group."""
+        if action == "clear_all":
+            return self.current_group is ALL_GROUP
+        if action == "clear_group":
+            return self.current_group is not ALL_GROUP
+        return True
+
     def action_clear_all(self) -> None:
-        """Clear all notifications (in current group if selected, else all)."""
-        if self.current_group:
-            self.service.clear_group(self.current_group)
-        else:
-            self.service.clear_all()
+        """Clear every notification, after confirmation."""
+        self.push_screen(ConfirmClearAllScreen(len(self.service.notis_by_id)), self._on_clear_all)
+
+    def _on_clear_all(self, confirmed: bool | None) -> None:
+        """Handle the answer from ConfirmClearAllScreen."""
+        if not confirmed:
+            return
+        self.service.clear_all()
+        self._refresh_after_clear()
+
+    def action_clear_group(self) -> None:
+        """Clear the notifications in the current group."""
+        self.service.clear_group(self.current_group)
+        self._refresh_after_clear()
+
+    def _refresh_after_clear(self) -> None:
         self._do_ui_refresh()
         self.notification_list.select_by_index(0)
         self._update_for_current_selection()
@@ -781,37 +860,9 @@ class DunstExplorer(App):
         self.category_list.index = index
         self._load_group(group_name, focus=True)
 
-    def action_select_category_0(self) -> None:
-        """Select category at index 0 (key: 1)."""
-        self._select_category_by_index(0)
-
-    def action_select_category_1(self) -> None:
-        """Select category at index 1 (key: 2)."""
-        self._select_category_by_index(1)
-
-    def action_select_category_2(self) -> None:
-        """Select category at index 2 (key: 3)."""
-        self._select_category_by_index(2)
-
-    def action_select_category_3(self) -> None:
-        """Select category at index 3 (key: 4)."""
-        self._select_category_by_index(3)
-
-    def action_select_category_4(self) -> None:
-        """Select category at index 4 (key: 5)."""
-        self._select_category_by_index(4)
-
-    def action_select_category_5(self) -> None:
-        """Select category at index 5 (key: 6)."""
-        self._select_category_by_index(5)
-
-    def action_select_category_6(self) -> None:
-        """Select category at index 6 (key: 7)."""
-        self._select_category_by_index(6)
-
-    def action_select_category_7(self) -> None:
-        """Select category at index 7 (key: 8)."""
-        self._select_category_by_index(7)
+    def action_select_category(self, index: int) -> None:
+        """Select the category in row `index`: 0 is All notifications, 1-8 are groups."""
+        self._select_category_by_index(index)
 
     def action_select_last_category(self) -> None:
         """Select the last category (key: 9), like Ctrl+9 in web browsers."""

@@ -3,6 +3,8 @@
 notification_service.py - Service layer for notification operations.
 """
 
+from enum import Enum
+
 from logzero import logger as log
 
 from dunst_common import Notification, fetch_dunst_history
@@ -10,6 +12,16 @@ from notification_db import NotificationDB
 from rule_loader import CustomRuleFn
 
 MAX_UNREAD_PER_GROUP = 1000
+
+
+class AllGroup(Enum):
+    """The "All notifications" view. Not a str, so no rule-assigned group name can equal it."""
+
+    ALL = "All notifications"
+
+
+ALL_GROUP = AllGroup.ALL
+GroupKey = str | AllGroup
 
 
 class NotificationService:
@@ -89,7 +101,11 @@ class NotificationService:
 
         return new_count, discard_count
 
-    def get_notifications_in_group(self, group_name: str) -> list[Notification]:
+    def get_notifications_in_group(self, group_name: GroupKey) -> list[Notification]:
+        if group_name is ALL_GROUP:
+            # Snapshot first: fetch_and_store() may be adding entries from a worker thread.
+            notifications = list(self.notis_by_id.values())
+            return sorted(notifications, key=lambda n: n.timestamp, reverse=True)
         return self.notis_by_group.get(group_name, [])
 
     def _delete_old_notifications(self) -> None:

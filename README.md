@@ -24,7 +24,8 @@ The explorer imports what dunst still has in its history, then checks for update
 
 | Key | Action |
 | --- | --- |
-| `1`–`8` | Jump to one of the first eight groups in the left pane. |
+| `0` | Jump to **All notifications**, which is always first and selected at launch. |
+| `1`–`8` | Jump to one of the first eight groups below **All notifications**. |
 | `9` | Jump to the last group, wherever it appears in the list. |
 | `Alt+↑` / `Alt+↓` | Switch to the previous or next group. |
 | `↑` / `↓` or `k` / `j` | Move through alerts and preview the highlighted message. |
@@ -32,15 +33,16 @@ The explorer imports what dunst still has in its history, then checks for update
 | `Home` / `End` | Jump to the first or last alert in the group. |
 | `Shift+↑`, `Shift+↓`, `Shift+Page Up`, `Shift+Page Down`, `Shift+Home`, `Shift+End` | Select a range of alerts. |
 | `d`, `Delete`, or `Backspace` | Delete the highlighted alert or selected range from the explorer. |
-| `c` | Clear the current group. If no group is selected, clear all saved alerts. |
-| `/` | Search summaries and message bodies in the current group. Press `Enter` to submit or `Esc` to close the search box. |
+| `c` | Clear the current group. On **All notifications**, clear everything after you confirm with `y`. |
+| `/` | Search summaries and message bodies in the current group. Select **All notifications** first to search everything. Press `Enter` to submit or `Esc` to close the search box. |
 | `n` | Jump to the next search match. |
 | `r` | Refresh history and reload your Python rules. |
+| `F4` | Edit your Python rules in `$EDITOR`, then reload them. |
 | `q` | Quit. |
 
 ## Customize your inbox
 
-Copy [rules.example.py](rules.example.py) to `rules.py` in the repository directory and edit `custom_rule`. For example, combine Slack and Telegram alerts into one group and filter out break reminders.
+Press `F4` to edit `custom_rule` in your rules file. If you have no rules file yet, the explorer creates one from [rules.example.py](rules.example.py). For example, combine Slack and Telegram alerts into one group and filter out break reminders.
 
 ```python
 from dunst_common import Notification
@@ -65,4 +67,6 @@ The explorer looks for rules in this order.
 2. `rules.py` in the current working directory.
 3. `~/.config/dunst-tap/rules.py`.
 
-Press `r` after saving `rules.py` to reload your rules.
+`F4` opens whichever file is in effect. If none exists, it creates `~/.config/dunst-tap/rules.py`, or the file named by `DUNST_TAP_RULES` if that is set.
+
+Rules reload when you close the editor. If you edit the file elsewhere, press `r` to reload. If the file has an error, the explorer shows it and keeps using the previous rules.
