@@ -860,21 +860,17 @@ class DunstExplorer(App):
         """Handle search cancellation."""
         self._hide_search()
 
-    def _select_category_by_index(self, index: int) -> None:
-        """Select a category by index in the left pane."""
+    def action_select_category(self, index: int) -> None:
+        """Select the category in row `index` of the left pane (0 is All notifications)."""
         group_name = self.category_list.get_group_name_at_index(index)
         if not group_name:
             return
         self.category_list.index = index
         self._load_group(group_name, focus=True)
 
-    def action_select_category(self, index: int) -> None:
-        """Select the category in row `index`: 0 is All notifications, 1-8 are groups."""
-        self._select_category_by_index(index)
-
     def action_select_last_category(self) -> None:
         """Select the last category (key: 9), like Ctrl+9 in web browsers."""
-        self._select_category_by_index(len(self.category_list.children) - 1)
+        self.action_select_category(len(self.category_list.children) - 1)
 
 
 def setup_logging() -> None:
