@@ -268,7 +268,38 @@ def test_clear_group_is_instant_and_scoped(db):
     async def scenario(app, press):
         await press("3", "c")
         assert rows(app) == ["All notifications (3)", "All notifications (1)", "beta (2)"]
+
+    drive(scenario)
+
+
+@pytest.mark.parametrize(
+    ("group_key", "expected_row", "expected_group", "expected_bodies"),
+    [
+        ("3", 2, "beta", ["needle4", "needle0"]),  # the next group moves up into the row
+        ("9", 2, "alpha", ["needle3", "needle1"]),  # last group: fall back to the new last one
+    ],
+)
+def test_group_cursor_stays_in_place_after_clear_group(
+    db, group_key, expected_row, expected_group, expected_bodies
+):
+    async def scenario(app, press):
+        await press(group_key, "c")
+        assert app.category_list.index == expected_row
+        assert lit_rows(app.category_list) == [expected_row]
+        assert app.current_group == expected_group
+        assert bodies(app) == expected_bodies
+
+    drive(scenario)
+
+
+def test_clearing_every_group_ends_at_all(db):
+    async def scenario(app, press):
+        await press("9")
+        for _ in range(3):
+            await press("c")
+        assert rows(app) == ["All notifications (0)"]
         assert app.current_group is ALL_GROUP
+        assert lit_rows(app.category_list) == [0]
 
     drive(scenario)
 

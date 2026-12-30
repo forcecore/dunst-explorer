@@ -146,6 +146,7 @@ class CategoryList(RebuiltListView):
 
         # Preserve selection
         selected_group = self.get_highlighted_group_name()
+        selected_index = self.index or 0
         self.groups = groups
         self._update_counter += 1
         counter = self._update_counter
@@ -159,8 +160,11 @@ class CategoryList(RebuiltListView):
             label = ALL_GROUP.value if group_name is ALL_GROUP else group_name
             items.append(ListItem(Static(Text(f"{label} ({count})")), id=f"cat-{counter}-{i}"))
 
-        found = selected_group in self.row_groups
-        self.rebuild(items, self.row_groups.index(selected_group) if found else 0)
+        if selected_group in self.row_groups:
+            index = self.row_groups.index(selected_group)
+        else:  # Group is gone: stay on the same row, or the last one if it was at the end
+            index = min(selected_index, len(rows) - 1)
+        self.rebuild(items, index)
 
     def get_highlighted_group_name(self) -> GroupKey | None:
         """Get the group name of the currently highlighted item."""
