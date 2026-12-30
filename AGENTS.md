@@ -66,7 +66,7 @@ The `notifications` table uses a SQLite row ID and deduplicates on `(dunst_id, t
 
 ### TUI Navigation
 
-Use `Alt+↑` and `Alt+↓` to switch groups, `0` to jump to "All notifications" (always the first row), `1`–`8` to jump to the corresponding group below it, and `9` to jump to the last group. Use `↑` and `↓` or `k` and `j` to browse alerts. See the [keyboard shortcut table](README.md#keyboard-shortcuts) for search, selection, and deletion controls.
+Use `Alt+↑` and `Alt+↓` to switch groups, `1`–`8` to jump to that row counting from the top (`1` is "All notifications", always the first row), `0` as an alias of `1`, and `9` to jump to the last group. Use `↑` and `↓` or `k` and `j` to browse alerts. See the [keyboard shortcut table](README.md#keyboard-shortcuts) for search, selection, and deletion controls.
 
 ## Dependencies
 

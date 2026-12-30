@@ -6,7 +6,7 @@ You caught the project name before the pop-up disappeared. Was it a Slack messag
 
 ![Searching for Atlas across all notifications finds a question from Claude Code and a review from Codex](imgs/search.gif)
 
-Press `0` for **All notifications**, type `/atlas`, and press `Enter`. Use `n` to jump to the next match. Search checks both the summary and the message body.
+Press `1` for **All notifications**, type `/atlas`, and press `Enter`. Use `n` to jump to the next match. Search checks both the summary and the message body.
 
 To focus on one app, select its group first. You can also [group alerts across apps and filter out noise with Python](#customize-your-inbox).
 
@@ -29,8 +29,8 @@ The explorer imports what dunst still has in its history, then checks for update
 
 | Key | Action |
 | --- | --- |
-| `0` | Jump to **All notifications**, which is always first and selected at launch. |
-| `1`–`8` | Jump to one of the first eight groups below **All notifications**. |
+| `1`–`8` | Jump to that row in the group list, counting from the top. `1` is **All notifications**, which is always first and selected at launch. |
+| `0` | Same as `1`. |
 | `9` | Jump to the last group, wherever it appears in the list. |
 | `Alt+↑` / `Alt+↓` | Switch to the previous or next group. |
 | `↑` / `↓` or `k` / `j` | Move through alerts and preview the highlighted message. |

@@ -568,16 +568,16 @@ class DunstExplorer(App):
         Binding("alt+down", "category_cursor_down", "Category ↓", show=False, priority=True),
         Binding("slash", "start_search", "Search", show=True),
         Binding("n", "search_next", "Next Search", show=True),
-        # Number keys select rows: 0 = All notifications, 9 = last category (browser-tab style)
+        # Number keys count rows from 1 (All notifications); 0 = same as 1, 9 = last category
         Binding("0", "select_category(0)", "[0-9] Select Grp N", show=True),
-        Binding("1", "select_category(1)", "", show=False),
-        Binding("2", "select_category(2)", "", show=False),
-        Binding("3", "select_category(3)", "", show=False),
-        Binding("4", "select_category(4)", "", show=False),
-        Binding("5", "select_category(5)", "", show=False),
-        Binding("6", "select_category(6)", "", show=False),
-        Binding("7", "select_category(7)", "", show=False),
-        Binding("8", "select_category(8)", "", show=False),
+        Binding("1", "select_category(0)", "", show=False),
+        Binding("2", "select_category(1)", "", show=False),
+        Binding("3", "select_category(2)", "", show=False),
+        Binding("4", "select_category(3)", "", show=False),
+        Binding("5", "select_category(4)", "", show=False),
+        Binding("6", "select_category(5)", "", show=False),
+        Binding("7", "select_category(6)", "", show=False),
+        Binding("8", "select_category(7)", "", show=False),
         Binding("9", "select_last_category", "", show=False),
         Binding("f4", "edit_rules", "Edit Rules"),  # Keep last in the footer
     ]

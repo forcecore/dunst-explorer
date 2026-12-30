@@ -115,7 +115,12 @@ def test_all_group_is_first_and_selected_at_launch(db):
 
 def test_digit_keys(db):
     async def scenario(app, press):
-        for key, group in [("2", "alpha"), ("0", ALL_GROUP), ("1", "All notifications")]:
+        for key, group in [
+            ("3", "alpha"),
+            ("1", ALL_GROUP),
+            ("2", "All notifications"),
+            ("0", ALL_GROUP),
+        ]:
             await press(key)
             assert app.current_group == group
         await press("9")
@@ -261,7 +266,7 @@ def test_clear_all_asks_first(db):
 
 def test_clear_group_is_instant_and_scoped(db):
     async def scenario(app, press):
-        await press("2", "c")
+        await press("3", "c")
         assert rows(app) == ["All notifications (3)", "All notifications (1)", "beta (2)"]
         assert app.current_group is ALL_GROUP
 
