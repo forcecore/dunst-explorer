@@ -38,7 +38,7 @@ The explorer imports what dunst still has in its history, then checks for update
 | `Home` / `End` | Jump to the first or last alert in the group. |
 | `Shift+↑`, `Shift+↓`, `Shift+Page Up`, `Shift+Page Down`, `Shift+Home`, `Shift+End` | Select a range of alerts. |
 | `d`, `Delete`, or `Backspace` | Delete the highlighted alert or selected range from the explorer. |
-| `c` | Clear the current group. On **All notifications**, clear everything after you confirm with `y`. |
+| `c` | Clear the current group. On **All notifications**, clear everything after you confirm with `y` or `Enter`. |
 | `/` | Search summaries and message bodies in the current group. Select **All notifications** first to search everything. Press `Enter` to submit or `Esc` to close the search box. |
 | `n` | Jump to the next search match. |
 | `r` | Refresh history and reload your Python rules. |

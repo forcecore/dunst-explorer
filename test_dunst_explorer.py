@@ -250,14 +250,15 @@ def test_clear_label_follows_selection(db):
     drive(scenario)
 
 
-def test_clear_all_asks_first(db):
+@pytest.mark.parametrize("confirm", ["y", "enter"])
+def test_clear_all_asks_first(db, confirm):
     async def scenario(app, press):
         for cancel in ("n", "escape"):
             await press("c")
             assert isinstance(app.screen, ConfirmClearAllScreen)
             await press(cancel)
             assert len(db.get_all_notifications()) == 5
-        await press("c", "y")
+        await press("c", confirm)
         assert db.get_all_notifications() == []
         assert rows(app) == ["All notifications (0)"]
 

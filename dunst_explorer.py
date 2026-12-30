@@ -500,6 +500,7 @@ class ConfirmClearAllScreen(ModalScreen[bool]):
 
     BINDINGS = [
         Binding("y", "dismiss(True)", "Clear All"),
+        Binding("enter", "dismiss(True)", "Clear All", show=False),
         Binding("n", "dismiss(False)", "Cancel"),
         Binding("escape", "dismiss(False)", "Cancel", show=False),
     ]
@@ -509,7 +510,10 @@ class ConfirmClearAllScreen(ModalScreen[bool]):
         self.count = count
 
     def compose(self) -> ComposeResult:
-        text = f"Clear all {self.count} notifications in every group?\n\ny: Clear All    n / Esc: Cancel"
+        text = (
+            f"Clear all {self.count} notifications in every group?\n\n"
+            "y / Enter: Clear All    n / Esc: Cancel"
+        )
         yield Static(text, id="confirm-clear-all")
 
 
